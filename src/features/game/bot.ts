@@ -8,16 +8,20 @@ function generateCandidates(length = 4, mode: CodeMode = 'letters') {
   if (cached) return cached
 
   const symbols = CODE_SETS[mode].split('')
+
   const results: string[] = []
   const cur: string[] = []
   const counts = new Map<string, number>()
+  const MAX = 50000
 
   function backtrack(repeatUsed: boolean) {
+    if (results.length >= MAX) return
     if (cur.length === length) {
       results.push(cur.join(''))
       return
     }
     for (const symbol of symbols) {
+      if (results.length >= MAX) return
       const count = counts.get(symbol) || 0
       if (count >= 2) continue
       if (count >= 1 && repeatUsed) continue

@@ -120,7 +120,7 @@ Each guess gives you <strong style={{ color: 'var(--cow-color)' }}>C</strong> (c
 
 export default function GameClient() {
   const {
-    turns, addTurn, setGameId, gameId, difficulty, setDifficulty,
+    turns, addTurn, updateTurn, setGameId, gameId, difficulty, setDifficulty,
     mode, setMode, codeLength, setCodeLength,
     playerSecret, resetRound, resetAll,
   } = useGameStore()
@@ -166,6 +166,8 @@ export default function GameClient() {
   }
 
   async function addBotTurn() {
+    // Yield to let browser paint player's animation before blocking on bot computation
+    await new Promise((r) => setTimeout(r, 0))
     const botHistory = botTurns.map((t) => ({ guess: t.guess, bulls: t.bulls, cows: t.cows }))
     const botGuess = pickBotGuess(botHistory)
     if (!botGuess) return false
@@ -199,22 +201,27 @@ export default function GameClient() {
   async function submitGuess() {
     if (!gameId || loading || winner || draft.length !== codeLength) return
     setLoading(true); setStatus('')
+    const playerGuess = draft
+    const turnId = `${Date.now()}-player`
+    // Optimistic: show the guess immediately so the user sees it animate in
+    addTurn({ id: turnId, guess: playerGuess, bulls: 0, cows: 0, tiles: [], source: 'player' })
+    setDraft('')
     try {
       await playClick()
       const res = await fetch('/api/game/guess', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ gameId, guess: draft }),
+        body: JSON.stringify({ gameId, guess: playerGuess }),
       })
       const data = await res.json()
       if (!res.ok || data.error) {
         setStatus(data.error === 'invalid_length' ? `Use ${codeLength} chars.` : 'Invalid guess.')
         await playError(); return
       }
-      const playerGuess = draft
-      addTurn({ id: `${Date.now()}-player`, guess: playerGuess, bulls: data.bulls, cows: data.cows, tiles: data.tiles, source: 'player' })
-      setDraft('')
+      // Update the optimistic turn with real results
+      updateTurn(turnId, { bulls: data.bulls, cows: data.cows, tiles: data.tiles })
       if (data.gameOver) { setWinner('player'); setStatus('You cracked it!'); await playSuccess(); return }
-      await new Promise((r) => setTimeout(r, 50))
+      // Yield to browser so the player's row animation plays before bot computation
+      await new Promise((r) => setTimeout(r, 0))
       const botSolved = await addBotTurn()
       if (!botSolved) setStatus(`${data.bulls}B ${data.cows}C`)
     } catch { setStatus('Guess failed'); await playError() }
@@ -224,16 +231,19 @@ export default function GameClient() {
   async function submitMultiGuess() {
     if (!roomId || !playerId || loading || multiWinner || draft.length !== codeLength) return
     setLoading(true); setStatus('')
+    const playerGuess = draft
+    const turnId = `${Date.now()}-player`
+    addTurn({ id: turnId, guess: playerGuess, bulls: 0, cows: 0, tiles: [], source: 'player' })
+    setDraft('')
     try {
       await playClick()
       const res = await fetch('/api/multiplayer/guess', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ roomId, playerId, guess: draft }),
+        body: JSON.stringify({ roomId, playerId, guess: playerGuess }),
       })
       const data = await res.json()
       if (!res.ok) { setStatus('Invalid guess.'); await playError(); return }
-      addTurn({ id: `${Date.now()}-player`, guess: draft, bulls: data.bulls, cows: data.cows, tiles: data.tiles, source: 'player' })
-      setDraft('')
+      updateTurn(turnId, { bulls: data.bulls, cows: data.cows, tiles: data.tiles })
       if (data.gameOver) { setMultiWinner('player'); setStatus('You cracked it!'); await playSuccess(); return }
       setStatus(`${data.bulls}B ${data.cows}C`); await playBlip()
     } catch { setStatus('Guess failed'); await playError() }

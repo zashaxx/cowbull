@@ -16,6 +16,7 @@ type GameState = {
   setCodeLength: (length: number) => void
   setPlayerSecret: (s: string) => void
   addTurn: (turn: Turn) => void
+  updateTurn: (id: string, data: Partial<Turn>) => void
   resetRound: () => void
   resetAll: () => void
   setGameId: (id?: string) => void
@@ -34,6 +35,7 @@ export const useGameStore = create<GameState>((set) => ({
   setCodeLength: (length) => set({ codeLength: Math.min(7, Math.max(4, Math.floor(length))) }),
   setPlayerSecret: (s) => set({ playerSecret: s }),
   addTurn: (turn) => set((state) => ({ turns: [...state.turns, turn] })),
+  updateTurn: (id, data) => set((state) => ({ turns: state.turns.map((t) => t.id === id ? { ...t, ...data } : t) })),
   resetRound: () => set({ turns: [], gameId: undefined }),
   resetAll: () => set({ turns: [], gameId: undefined, difficulty: undefined, mode: undefined, codeLength: 5, playerSecret: '' }),
   setGameId: (id) => set({ gameId: id }),
